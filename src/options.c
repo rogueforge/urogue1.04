@@ -266,7 +266,7 @@ WINDOW *win;
     }
     *sp = '\0';
     if (sp > buf)	/* only change option if something has been typed */
-	strcpy(opt, buf, strlen(buf));
+	strcpy(opt, buf);
     wmove(win, oy, ox);
     waddstr(win, opt);
     waddch(win, '\n');
@@ -364,7 +364,7 @@ register char *str;
 		     */
 		    for (sp = str + 1; *sp && *sp != ','; sp++)
 			continue;
-		    strcpy(start, str, sp - str);
+		    strcpy(start, str);
 
 		    /* Put the value into the option field */
 		    if (op->o_putfunc != put_abil && op->o_putfunc != put_inv)
