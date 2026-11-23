@@ -8,6 +8,7 @@
  */
 
 #include <ctype.h>
+#include <signal.h>
 #include <time.h>
 #include "rogue.h"
 #include "score.h"
@@ -168,6 +169,7 @@ int lvl;
 
     if (!rg_result(amount, flags, monst))
 	mvaddstr(LINES - 2, 0, "Sorry, no record of this game could be written.");
+    signal(SIGHUP, SIG_IGN);
     if (flags != WINNER && flags != TOTAL && flags != SCOREIT) {
 	if (flags == CHICKEN)
 	    packend = "when you quit";
