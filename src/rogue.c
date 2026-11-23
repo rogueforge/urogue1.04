@@ -61,6 +61,7 @@ int msg_index = 0;
 int luck = 0;
 int resurrect = 0;
 char inv_type = INV_OVER;		/* Overwrite style of inventory */
+char inv_text[LINELEN];			/* and as a saved game holds it */
 int line_cnt;				/* Inventory stuff */
 int newpage;				/* Inventory stuff */
 int fam_type = 0;			/* The type of familiar */

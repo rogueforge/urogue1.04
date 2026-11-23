@@ -24,8 +24,62 @@
 #define	MAXPDEF		10	/* Maximum number of pre-defined chars */
 
 static int def_array[MAXPDEF][MAXPATT];	/* Pre-def'd chars */
+char def_text[MAXPDEF][LINELEN];	/* and as a saved game holds them */
 
 char *which_class();
+
+/*
+ * def_put:
+ *	Put the stored characters in def_text[] as text, two hex digits
+ *	to a number, which is how a saved game holds them: it is played
+ *	back with the characters there were when it started, and not
+ *	with those that are in urogue.chr by then.  Return FALSE if there
+ *	is a number that does not fit.
+ */
+static
+def_put()
+{
+	register int i, j;
+
+	for (i = 0; i < MAXPDEF; i++)
+	    for (j = 0; j < MAXPATT; j++) {
+		if (def_array[i][j] < 0 || def_array[i][j] > 255)
+		    return(FALSE);
+		sprintf(&def_text[i][2 * j], "%02x", def_array[i][j]);
+	    }
+	return(TRUE);
+}
+
+/*
+ * def_get:
+ *	Take the stored characters back from def_text[].  Return FALSE if
+ *	what is there is not what def_put() writes, or names a class that
+ *	the game does not have.
+ */
+static
+def_get()
+{
+	register int i, j, k, n;
+	register char *sp;
+
+	for (i = 0; i < MAXPDEF; i++) {
+	    if (strlen(def_text[i]) != 2 * MAXPATT)
+		return(FALSE);
+	    for (j = 0, sp = def_text[i]; j < MAXPATT; j++) {
+		for (k = n = 0; k < 2; k++, sp++)
+		    if (*sp >= '0' && *sp <= '9')
+			n = n * 16 + *sp - '0';
+		    else if (*sp >= 'a' && *sp <= 'f')
+			n = n * 16 + *sp - 'a' + 10;
+		    else
+			return(FALSE);
+		def_array[i][j] = n;
+	    }
+	    if (def_array[i][I_STR] != 0 && def_array[i][I_CTYPE] >= C_MONSTER)
+		return(FALSE);
+	}
+	return(TRUE);
+}
 
 geta_player()
 {
@@ -34,19 +88,36 @@ geta_player()
 	int	fd;
 	char	pbuf[2*LINELEN];
 
+	/*
+	 * A saved game being played back has the characters with it
+	 */
+	if (rg_playing()) {
+	    if (def_text[0][0] == '\0')
+		return FALSE;
+	    if (!def_get())
+		rg_refuse("Sorry, saved game is damaged.");
+	    goto gotdefs;
+	}
+
 	if ((fd = open("urogue.chr", 0)) < 0)
 	    return FALSE;
 
 	encread((char *)def_array, sizeof(def_array), fd);
 	close(fd);
+	if (!def_put() || !def_get()) {	/* not one the game wrote */
+	    memset((char *)def_array, 0, sizeof(def_array));
+	    memset((char *)def_text, 0, sizeof(def_text));
+	    return FALSE;
+	}
  
+gotdefs:
 	wclear(hw);
 	touchwin(hw);
 
 	print_stored();
 	mvwaddstr(hw,0,0,"Do you wish to select a character? ");
 	wrefresh(hw);
-	if ((getchar() & 0177) != 'y')	return FALSE;
+	if (readchar() != 'y')	return FALSE;
 	do {
 	    wmove(hw, LINES - 1, 0);
 	    wclrtoeol(hw);
@@ -120,7 +191,7 @@ puta_player()
 	mvwaddstr(hw,0,0,"Would you like to save this character?");
 	wclrtoeol(hw);
 	wrefresh(hw);
-	if((getchar() & 0177) != 'y')
+	if(readchar() != 'y')
 	    return(TRUE);
 
 	do {
@@ -149,7 +220,16 @@ puta_player()
 	def_array[i][I_POWER] = pstats.s_power;
 	def_array[i][I_CTYPE] = player.t_ctype;
 
-	/* OK. Now let's write this stuff out! */
+	/*
+	 * OK. Now let's write this stuff out!  A saved game being played
+	 * back wrote it when it was first played.  The key that is waited
+	 * for when the file cannot be written is not one of the game's,
+	 * and the random numbers, which encwrite() starts again, are put
+	 * back where they were.
+	 */
+	if (rg_playing())
+	    return(TRUE);
+	rg_pause();
 	if ((fd = creat("urogue.chr", 0644)) < 0) {
 	    sprintf(pbuf,"I can't seem to open/create urogue.chr.");
 	    mvwaddstr(hw,5,5,pbuf);
@@ -157,10 +237,12 @@ puta_player()
 	    mvwaddstr(hw, LINES - 1, 0, spacemsg);
 	    wrefresh(hw);
 	    wait_for(' ');
+	    rg_unpause("");
 	    return(TRUE);
 	}
 	encwrite((char *)def_array, sizeof(def_array), fd);
 	close(fd);
+	rg_unpause("");
 	return TRUE;
 }
 

@@ -97,6 +97,7 @@ command()
 	    else if (count) 
 		ch = countch;
 	    else {
+		rg_safe();
 		ch = readchar();
 		if (mpos != 0 && !running)
 		    msg("");	/* Erase message if its there */
@@ -294,7 +295,7 @@ command()
 		    after = FALSE;
 		    if (!wizard) {
 			if (canwizard)
-			   if (passwd()) {
+			   if (rg_passwd()) {
 				    msg("Welcome, oh mighty wizard.");
 				    wizard = waswizard = TRUE;
 				    (void) signal(SIGQUIT, SIG_DFL);

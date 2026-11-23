@@ -9,6 +9,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <sys/stat.h>
+#include <fcntl.h>
 #include "rogue.h"
 
 typedef struct stat STAT;
@@ -18,7 +19,14 @@ extern char version[], *strerror();
 
 STAT sbuf;
 
-save_game()
+struct wb { int w1, w2, w3, w4; };	/* a word, as putword() writes it */
+
+/*
+ * save_it:
+ *	Ask where to save the game, and write it there.  save_game() in
+ *	rg.c is the save command, and calls this.
+ */
+save_it()
 {
     register int savefd;
     register int c;
@@ -31,8 +39,11 @@ save_game()
     if (file_name[0] != '\0') {
 	msg("Save file (%s)? ", file_name);
 	do {
-	    c = getchar() & 0177;
-	    if (c == ESCAPE) return(0);
+	    c = readchar();
+	    if (c == ESCAPE) {
+		msg("");
+		return(0);
+	    }
 	} while (c != 'n' && c != 'N' && c != 'y' && c != 'Y');
 	mpos = 0;
 	if (c == 'y' || c == 'Y')
@@ -57,23 +68,25 @@ gotfile:
     } while (savefd == -1);
 
     /*
-     * write out encrpyted file (after a stat)
-     * The fwrite is to force allocation of the buffer before the write
+     * write out encrpyted file
      */
-    save_file(savefd);
+    if (save_file(savefd) == FALSE) {
+	msg("Cannot create save file.");
+	unlink(file_name);
+	return(FALSE);
+    }
     return TRUE;
 }
 
 save_file(savefd)
 register int savefd;
 {
+    register bool ok;
+
     wmove(cw, LINES-1, 0);
     wrefresh(cw);
-    fstat(savefd, &sbuf);
-    write(savefd, "junk", 5);
-    lseek(savefd, 0L, 0);
-    encwrite(version, sbrk(0) - version, savefd);
-    close(savefd);
+    ok = rg_save(savefd);
+    return (close(savefd) == 0 && ok);
 }
 
 restore(file, envp)
@@ -82,57 +95,59 @@ char **envp;
 {
     register int infd;
     extern char **environ;
-    char *sp, *getenv();
     char buf[2*LINELEN];
     STAT sbuf2;
+    long getword();
 
     if (strcmp(file, "-r") == 0)
 	file = file_name;
-    if ((infd = open(file, 0)) < 0) {
+    if ((infd = open(file, O_RDONLY|O_NONBLOCK)) < 0
+	|| fstat(infd, &sbuf2) < 0) {
 	perror(file);
 	return FALSE;
     }
 
     fflush(stdout);
-    encread(buf, strlen(version) + 1, infd);
-    if (strcmp(buf, version) != 0) {
-	printf("Save Game Version: %s\nReal Game Version: %s\n", buf, version);
+    if (encread(buf, strlen(version) + 1, infd) != strlen(version) + 1
+	|| strcmp(buf, version) != 0) {
 	printf("Sorry, saved game is out of date.\n");
 	return FALSE;
     }
 
-    fstat(infd, &sbuf2);
-    fflush(stdout);
-    brk(version + sbuf2.st_size);
+    /*
+     * encwrite() puts two words before what it is given, the second
+     * of them its length, and one after.  encread() goes by the
+     * checksum only when the length is what it read, so a file whose
+     * length is not what it holds is refused here.
+     */
     lseek(infd, 0L, 0);
-    encread(version, (long) sbuf2.st_size, infd);
+    (void) getword(infd);
+    if (getword(infd) != sbuf2.st_size - 3 * (long) sizeof (struct wb)) {
+	printf("Sorry, saved game is damaged.\n");
+	return FALSE;
+    }
+    lseek(infd, 0L, 0);
+    if (!rg_load(infd, (long) sbuf2.st_size - 3 * (long) sizeof (struct wb)))
+	return FALSE;
 
     /*
      * we do not close the file so that we will have a hold of the
-     * inode for as long as possible
+     * inode for as long as possible; defeat multiple restarting from
+     * the same place
      */
-
-    mpos = 0;
-    mvwprintw(cw, 0, 0, "%s: %s", file, ctime(&sbuf2.st_mtime));
-
-    if (unlink(file) < 0) {
-	printf("Cannot unlink file\n");
-	return FALSE;
+    if (!rg_checking()) {
+	if (sbuf2.st_nlink != 1 || (lstat(file, &sbuf) >= 0 &&
+	    (sbuf.st_mode & S_IFMT) == S_IFLNK)) {
+	    printf("Cannot restore from a linked file\n");
+	    return FALSE;
+	}
     }
 
     environ = envp;
-    if ((sp = getenv("OPTIONS")) != NULL)
-	parse_opts(sp);
+    if (file != file_name && strlen(file) < LINELEN)
+	strcpy(file_name, file);
 
-    strcpy(file_name, file);
-
-    setup();
-    clearok(curscr, TRUE);
-    touchwin(cw);
-    noecho();
-    nonl();
-    srand(1234);
-    playit();
+    return rg_play(file, infd, sbuf2.st_mtime);
 }
 
 /*****************************************************************
@@ -177,8 +192,6 @@ char **envp;
 /* Constants for checksumming */
 # define INITCK		1232531L
 # define CKMOD		6506347L
-
-struct wb { int w1, w2, w3, w4; };
 
 /*****************************************************************
  * Encwrite: write a buffer to a file using data encryption

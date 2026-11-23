@@ -151,10 +151,14 @@ readchar()
 {
     char c;
 
+    if (rg_replay(&c))
+	return (c & 0177);
     fflush(stdout);
     while (read(0, &c, 1) < 0)
 	;
-    return (c & 0177);
+    c &= 0177;
+    rg_key(c);
+    return (c);
 }
 
 /*

@@ -106,7 +106,7 @@ register short monst;
 	    wmove(cw, mpos, 0);
 	    waddstr(cw, morestr);
 	    wrefresh(cw);
-	    wait_for(' ');
+	    rg_space();
 	}
 	else
 	    return;
@@ -166,6 +166,8 @@ int lvl;
     char *packend;
     extern int fd_score;
 
+    if (!rg_result(amount, flags, monst))
+	mvaddstr(LINES - 2, 0, "Sorry, no record of this game could be written.");
     if (flags != WINNER && flags != TOTAL && flags != SCOREIT) {
 	if (flags == CHICKEN)
 	    packend = "when you quit";
@@ -335,7 +337,7 @@ total_winner()
     addstr("of the Land Between the Mountains.\n");
     mvaddstr(LINES - 1, 0, spacemsg);
     refresh();
-    wait_for(' ');
+    rg_space();
     clear();
     idenpack();
     oldpurse = purse;
@@ -352,7 +354,7 @@ total_winner()
     if (bag != NULL) {
 	mvaddstr(LINES - 1, 0, morestr);
 	refresh();
-	wait_for(' ');
+	rg_space();
 	clear();
 	mvprintw(0, 0, "Contents of the Magic Purse of Yendor:\n");
 	for (c = 'a', item = bag; item != NULL; c++, item = next(item)) {
@@ -463,14 +465,14 @@ char *howso;
 			cnt = 1;
 			mvaddstr(LINES - 1, 0, morestr);
 			refresh();
-			wait_for(' ');
+			rg_space();
 			clear();
 		}
 	}
 	if (bag != NULL) {
 		mvaddstr(LINES - 1, 0, morestr);
 		refresh();
-		wait_for(' ');
+		rg_space();
 		clear();
 		cnt = 1;
 		ch = 0;
@@ -487,7 +489,7 @@ char *howso;
 				cnt = 1;
 				mvaddstr(LINES - 1, 0, morestr);
 				refresh();
-				wait_for(' ');
+				rg_space();
 				clear();
 			}
 		}
@@ -501,6 +503,8 @@ char *howso;
 void
 byebye()
 {
+    if (rg_playing())		/* a file being played back is cut short */
+	rg_refuse("Sorry, saved game was not played back.");
     endwin();
     printf("\n");
     exit(0);

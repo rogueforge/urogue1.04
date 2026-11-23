@@ -72,9 +72,6 @@ char **envp;
 	strcpy(fruit, funfruit[rnd(sizeof(funfruit)/sizeof(funfruit[0]))]);
      }
 
-     /* put a copy of fruit in the right place */
-     strcpy(fd_data[1].mi_name, fruit);
-
     /*
      * print scores
      */
@@ -93,12 +90,31 @@ char **envp;
     }
 
     if (argc == 2 && argv[1][0] != '\0' &&
-	!restore(argv[1], envp)) /* Note: restore returns on error only */
+	!restore(argv[1], envp)) /* Note: restore will now return */
 	    exit(1);
+
+    /*
+     * A saved game being played back has the style of inventories, as
+     * a digit, with its names, and a class there is none of was not
+     * written by the game.  Any other notes the style there.
+     */
+    if (rg_playing()) {
+	if (inv_text[0] < '0' + INV_SLOW || inv_text[0] > '0' + INV_CLEAR
+	    || inv_text[1] != '\0' || char_type == C_MONSTER)
+		rg_refuse("Sorry, saved game is damaged.");
+	inv_type = inv_text[0] - '0';
+    }
+    else
+	sprintf(inv_text, "%d", inv_type);
+
+    /* put a copy of fruit in the right place */
+    strcpy(fd_data[1].mi_name, fruit);
+
     lowtime = (int) time(&now);
-    dnum = (wizard && getenv("SEED") != NULL ?
-	atoi(getenv("SEED")) :
-	lowtime);
+    if (!rg_playing())
+	dnum = (wizard && getenv("SEED") != NULL ?
+	    atoi(getenv("SEED")) :
+	    lowtime);
     if (wizard)
 	printf("Hello %s, welcome to dungeon #%d", whoami, dnum);
     else
@@ -123,14 +139,7 @@ char **envp;
 	exit(1);
     }
     init_names();			/* Set up names of scrolls */
-    sprintf(prbuf, "%d", LINES);
-    setenv("LINES", prbuf, 1);
-    sprintf(prbuf, "%d", COLS);
-    setenv("COLUMNS", prbuf, 1);
-    cbreak();
-    crmode();				/* Cbreak mode */
-    noecho();				/* Echo off */
-    nonl();
+    setup();
 
     /*
      * Set up windows
@@ -156,6 +165,34 @@ char **envp;
     fuse(swander, 0, WANDERTIME, AFTER);
     start_daemon(stomach, 0, AFTER);
     start_daemon(runners, 0, AFTER);
+    playit();
+}
+
+/*
+ * setup:
+ *	Put the terminal in the modes the game is played in
+ */
+
+setup()
+{
+    sprintf(prbuf, "%d", LINES);
+    setenv("LINES", prbuf, 1);
+    sprintf(prbuf, "%d", COLS);
+    setenv("COLUMNS", prbuf, 1);
+    cbreak();
+    crmode();				/* Cbreak mode */
+    noecho();				/* Echo off */
+    nonl();
+}
+
+/*
+ * playit:
+ *	The main loop of the program.  Loop until the game is over,
+ *	refreshing things and looking at the proper times.
+ */
+
+playit()
+{
     char_type = player.t_ctype;
     player.t_oldpos = hero;
     oldrp = roomin(&hero);
@@ -173,6 +210,8 @@ char **envp;
 fatal(s)
 char *s;
 {
+    if (rg_playing())		/* a file being played back is cut short */
+	rg_refuse("Sorry, saved game was not played back.");
     clear();
     move(LINES-2, 0);
     printw("%s", s);

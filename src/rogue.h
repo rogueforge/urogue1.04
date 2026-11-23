@@ -18,6 +18,17 @@
 #define unctrl unctrl
 #endif
 
+/*
+ * While a saved game is played back, nothing is drawn: see rg.c
+ */
+#undef refresh
+#define refresh()	rg_wrefresh(stdscr)
+#define wrefresh(win)	rg_wrefresh(win)
+#undef erasechar
+#define erasechar()	rg_erasechar()
+#undef killchar
+#define killchar()	rg_killchar()
+
 /* Movement penalties */
 #define SHOTPENALTY 2		/* In line of sight of missile */
 #define DOORPENALTY 1		/* Moving out of current room */
@@ -964,7 +975,8 @@ struct linked_list
 
 struct object *wield_weap(), *apply_to_bag(), *new_artifact(), *pop_bag();
 
-char *malloc(), *getenv(), *tr_name(), *new();
+void *malloc();
+char *getenv(), *tr_name(), *new();
 char *vowelstr(), *inv_name(), *strcpy(), *strcat();
 char *ctime(), *num(), *ring_num(), *blesscurse();
 char *charge_str(), *name_type(), *ur_alloc();
@@ -989,7 +1001,7 @@ int	auto_save(), quit(), endit(), nohaste(), res_strength(), doctor(),
 	mon_mon_attack(), checkout(), unsupereat(), unshield(), unmshield(),
 	untruesee();
 
-bool	blue_light(), can_blink(), shoot_bolt(), add_pack(),
+bool	save_game(), blue_light(), can_blink(), shoot_bolt(), add_pack(),
 	straight_shot(), maze_view(), is_carrying(), possessed(),
 	wear_ok(), wield_ok(), is_stealth(), is_wearing(), make_artifact();
 
@@ -1116,6 +1128,7 @@ extern bool know_items[MAXMAGICTYPES][MAXMAGICITEMS]; /* Does he know what a mag
 extern bool in_shell;			/* True if executing a shell */
 extern coord delta;			/* Change indicated to get_dir() */
 extern char inv_type;			/* Inven style. Bool so options works */
+extern char inv_text[];			/* and as a saved game holds it */
 extern int line_cnt;			/* Counter for inventory style */
 extern int newpage;
 extern char *lastfmt;
