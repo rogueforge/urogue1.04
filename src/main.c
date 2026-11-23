@@ -111,11 +111,22 @@ char **envp;
     strcpy(fd_data[1].mi_name, fruit);
 
     lowtime = (int) time(&now);
-    if (!rg_playing())
-	dnum = (wizard && getenv("SEED") != NULL ?
-	    atoi(getenv("SEED")) :
-	    lowtime);
-    if (wizard)
+
+    env = getenv("SEED");
+
+    if (!rg_playing()) {
+	if (env)
+	    seed = atoi(env);
+	else
+	    seed = 0;
+
+	if (seed > 0)
+	    dnum = seed;
+	else
+	    dnum = lowtime;
+    }
+
+    if (wizard || env)
 	printf("Hello %s, welcome to dungeon #%d", whoami, dnum);
     else
 	printf("Hello %s, just a moment while I dig the dungeon...", whoami);
