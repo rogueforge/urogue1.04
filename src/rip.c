@@ -216,6 +216,63 @@ register short monst;
 }
 
 /*
+ * pack_worth:
+ *	What the pack, and the Magic Purse in it, are worth: what
+ *	showpack() adds to the purse as it shows them.
+ */
+static unsigned long
+pack_worth()
+{
+    reg struct linked_list *item;
+    reg struct object *obj;
+    struct linked_list *bag = NULL;
+    unsigned long worth = 0;
+
+    for (item = pack; item != NULL; item = next(item)) {
+	obj = OBJPTR(item);
+	worth += get_worth(obj);
+	if (obj->o_type == ARTIFACT && obj->o_which == TR_PURSE)
+	    bag = obj->o_bag;
+    }
+    for (item = bag; item != NULL; item = next(item))
+	worth += get_worth(OBJPTR(item));
+    return (worth);
+}
+
+/*
+ * end_waits:
+ *	Wait for return under the screen a game that is over ended on,
+ *	show the pack of a hero who died or quit, and wait for return
+ *	again under the last screen.
+ */
+static
+end_waits(flags, last)
+int flags;
+bool last;
+{
+    char *packend;
+
+    if (flags != WINNER && flags != TOTAL) {
+	if (flags == CHICKEN)
+	    packend = "when you quit";
+	else
+	    packend = "at your untimely demise";
+	noecho();
+	nl();
+	mvaddstr(LINES - 1, 0, retstr);
+	refresh();
+	fgets(prbuf, 2*LINELEN, stdin);
+	showpack(packend);
+    }
+    if (last) {
+	mvaddstr(LINES - 1, 0, retstr);
+	refresh();
+	fflush(stdout);
+	fgets(prbuf, 2*LINELEN, stdin);
+    }
+}
+
+/*
  * score -- figure score and post it.
  */
 
@@ -250,7 +307,7 @@ int lvl;
 	"a total winner"
     };
     int	endit();
-    char *packend;
+    unsigned long gold;
     extern int fd_score;
 
     end_on_term();
@@ -261,25 +318,24 @@ int lvl;
 	nocbreak();
 	nl();
     }
-    if (flags != WINNER && flags != TOTAL && flags != SCOREIT) {
-	if (flags == CHICKEN)
-	    packend = "when you quit";
-	else
-	    packend = "at your untimely demise";
-	noecho();
-	nl();
-	mvaddstr(LINES - 1, 0, retstr);
-	refresh();
-	fgets(prbuf, 2*LINELEN, stdin);
-	showpack(packend);
-    }
+
+    /*
+     * The waits for the player come once the score is written: the
+     * gold is what showpack() will make of the purse
+     */
+    gold = purse;
+    if (flags != WINNER && flags != TOTAL && flags != SCOREIT)
+	gold += pack_worth();
 
     /*
      * Open file and read list
      */
 
-    if (fd_score < 0)
+    if (fd_score < 0) {
+	if (flags != SCOREIT)
+	    end_waits(flags, FALSE);
 	return;
+    }
 
     for (scp = top_ten; scp < &top_ten[10]; scp++)
     {
@@ -294,13 +350,6 @@ int lvl;
 	scp->sc_artifacts = 0;
     }
 
-    if (flags != SCOREIT)
-    {
-	mvaddstr(LINES - 1, 0, retstr);
-	refresh();
-	fflush(stdout);
-	fgets(prbuf, 2*LINELEN, stdin);
-    }
     if (!waswizard)
 	locked = hold_sc(fd_score);	/* closing the file lets it go */
     i = encread((char *) top_ten, sizeof top_ten, fd_score);
@@ -337,7 +386,7 @@ int lvl;
 		*sc2 = *(sc2-1);
 	    scp->sc_lvl = lvl;
 	    scp->sc_score = amount;
-	    scp->sc_gold = purse;
+	    scp->sc_gold = gold;
 	    strcpy(name, whoami);
 	    sprintf(prbuf, " %s", 
 			cnames[player.t_ctype][min(pstats.s_lvl,11) - 1]);
@@ -356,6 +405,7 @@ int lvl;
     put_scores((char *) top_ten, sizeof top_ten, fd_score,
 	!waswizard && !unread);
     if (flags != SCOREIT) {
+	end_waits(flags, TRUE);
 	clear();
 	refresh();
 	endwin();
