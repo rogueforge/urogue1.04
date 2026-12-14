@@ -9,6 +9,7 @@
 
 #include <ctype.h>
 #include <signal.h>
+#include <string.h>
 #include <sys/types.h>
 #include <sys/resource.h>
 #include <fcntl.h>
@@ -35,6 +36,51 @@ static char *rip[] = {
 };
 
 char	*killname();
+
+/*
+ * end_term:
+ *	A SIGTERM that comes while the game is ending ends what is left
+ *	of it, not the process: the player is no longer asked for
+ *	anything, and the score is written as if the player had gone on
+ */
+static void
+end_term(sig)
+int sig;
+{
+    static int null = -1;
+
+    if (sig == 0)			/* set up, ready for the signal */
+	null = open("/dev/null", O_RDONLY);
+    else
+    {
+	term_seen = TRUE;
+	if (null >= 0)
+	    dup2(null, 0);		/* every read from now on ends */
+    }
+}
+
+/*
+ * end_on_term:
+ *	From here on, let a SIGTERM end the game's waits instead of the
+ *	game.  It is called by everything that ends a game, before the
+ *	first wait for the player.
+ */
+end_on_term()
+{
+    struct sigaction sa;
+    static bool done = FALSE;
+
+    if (done)
+	return;
+    done = TRUE;
+    end_term(0);
+    memset((char *) &sa, 0, sizeof sa);
+    sa.sa_handler = end_term;		/* without SA_RESTART: reads end */
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGTERM, &sa, (struct sigaction *) NULL);
+}
+
+int term_seen = FALSE;
 
 /*
  * death:
@@ -113,6 +159,7 @@ register short monst;
 	    light(&hero);
 	}
 	if (die) {
+	    end_on_term();
 	    wmove(cw, mpos, 0);
 	    waddstr(cw, morestr);
 	    wrefresh(cw);
@@ -121,6 +168,7 @@ register short monst;
 	else
 	    return;
     }
+    end_on_term();			/* the hero is not coming back */
     time(&date);
     lt = localtime(&date);
     clear();
@@ -182,6 +230,7 @@ int lvl;
     char *packend;
     extern int fd_score;
 
+    end_on_term();
     if (!rg_result(amount, flags, monst))
 	mvaddstr(LINES - 2, 0, "Sorry, no record of this game could be written.");
     signal(SIGHUP, SIG_IGN);
@@ -410,6 +459,7 @@ total_winner()
     register char c;
     struct linked_list *bag = NULL;
 
+    end_on_term();
     clear();
     standout();
     addstr("                                                               \n");
