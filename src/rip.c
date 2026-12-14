@@ -62,9 +62,9 @@ int sig;
 /*
  * end_on_term:
  *	From here on, let a SIGTERM end the game's waits instead of the
- *	game, and let a hangup be ignored, as score() did only from its
- *	own first wait.  It is called by everything that ends a game,
- *	before the first wait for the player.
+ *	game, and let a hangup, ^C and ^\ be ignored, as score() did a
+ *	hangup only from its own first wait.  It is called by everything
+ *	that ends a game, before the first wait for the player.
  */
 end_on_term()
 {
@@ -80,6 +80,8 @@ end_on_term()
     sigemptyset(&sa.sa_mask);
     sigaction(SIGTERM, &sa, (struct sigaction *) NULL);
     signal(SIGHUP, SIG_IGN);		/* the reads end once it is gone */
+    signal(SIGINT, SIG_IGN);
+    signal(SIGQUIT, SIG_IGN);
 }
 
 int term_seen = FALSE;
