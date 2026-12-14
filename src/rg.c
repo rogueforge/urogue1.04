@@ -12,6 +12,7 @@
  */
 
 #include <curses.h>
+#include <crypt.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/ioctl.h>
@@ -65,14 +66,14 @@ extern int fd_score;
 #define GMAXNAME	(MAXSTR - 1)	/* the longest a name can be */
 
 /*
- * The wizard.  passwd() goes by canwizard and its own password, and
- * there is no wizard when canwizard is not set.
+ * The wizard.  passwd() takes the password that crypt() makes PASSWD
+ * of, and there is no wizard when canwizard is not set.
  */
 #define GMASTER
 #define GWIZARD		wizard
 #define GSETWIZARD(w)	(wizard = (w))
-#define GPASSOK(pw)	(canwizard && ((pw) = crypt(pw, "12")) != NULL \
-			    && strcmp("pswd", pw) == 0)
+#define GPASSOK(pw)	(canwizard && ((pw) = crypt(pw, PASSWD)) != NULL \
+			    && strcmp(PASSWD, pw) == 0)
 
 /* How it ends */
 #define GLEVEL		level

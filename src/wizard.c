@@ -7,6 +7,7 @@
  */
 
 #include <ctype.h>
+#include <crypt.h>
 #include "rogue.h"
 
 /*
@@ -186,5 +187,5 @@ passwd()
     if (sp == buf)
 	return FALSE;
     *sp = '\0';
-    return ((sp = crypt(buf, "12")) != NULL && strcmp("pswd", sp) == 0);
+    return ((sp = crypt(buf, PASSWD)) != NULL && strcmp(PASSWD, sp) == 0);
 }
