@@ -298,6 +298,7 @@ int lvl;
     register struct sc_ent *scp;
     register int i;
     bool unread, locked = TRUE;
+    sigset_t hold, oheld;
     char *why = "could not be read";
     register struct sc_ent *sc2;
     register char *killer;
@@ -352,6 +353,14 @@ int lvl;
 	scp->sc_artifacts = 0;
     }
 
+    /*
+     * A hangup or a SIGTERM waits until the table is written: each
+     * SIGTERM would cut one of hold_sc()'s tries short
+     */
+    sigemptyset(&hold);
+    sigaddset(&hold, SIGHUP);
+    sigaddset(&hold, SIGTERM);
+    sigprocmask(SIG_BLOCK, &hold, &oheld);
     if (!waswizard)
 	locked = hold_sc(fd_score);	/* closing the file lets it go */
     i = encread((char *) top_ten, sizeof top_ten, fd_score);
@@ -406,6 +415,7 @@ int lvl;
     }
     put_scores((char *) top_ten, sizeof top_ten, fd_score,
 	!waswizard && !unread);
+    sigprocmask(SIG_SETMASK, &oheld, (sigset_t *) NULL);
     if (flags != SCOREIT) {
 	end_waits(flags, TRUE);
 	clear();
