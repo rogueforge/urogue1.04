@@ -62,8 +62,9 @@ int sig;
 /*
  * end_on_term:
  *	From here on, let a SIGTERM end the game's waits instead of the
- *	game.  It is called by everything that ends a game, before the
- *	first wait for the player.
+ *	game, and let a hangup be ignored, as score() did only from its
+ *	own first wait.  It is called by everything that ends a game,
+ *	before the first wait for the player.
  */
 end_on_term()
 {
@@ -78,9 +79,31 @@ end_on_term()
     sa.sa_handler = end_term;		/* without SA_RESTART: reads end */
     sigemptyset(&sa.sa_mask);
     sigaction(SIGTERM, &sa, (struct sigaction *) NULL);
+    signal(SIGHUP, SIG_IGN);		/* the reads end once it is gone */
 }
 
 int term_seen = FALSE;
+
+/*
+ * end_msg:
+ *	Put up a message for a hero who is not coming back.  The game
+ *	is ending, so a message already up is waited on as the last
+ *	waits are, with rg_space(), and not with msg()'s wait.
+ */
+static
+end_msg(s)
+char *s;
+{
+    end_on_term();
+    if (mpos) {
+	wmove(cw, 0, mpos);
+	waddstr(cw, morestr);
+	wrefresh(cw);
+	rg_space();
+	mpos = 0;
+    }
+    msg("%s", s);
+}
 
 /*
  * death:
@@ -100,9 +123,9 @@ register short monst;
 	int die = TRUE;
 
 	if (resurrect-- == 0) 
-	    msg("You've run out of lives.");
+	    end_msg("You've run out of lives.");
 	else if (!save_resurrect(ring_value(R_RESURRECT)))
-	    msg("Your attempt to return from the grave fails.");
+	    end_msg("Your attempt to return from the grave fails.");
 	else {
 	    register struct linked_list *item;
 	    register struct linked_list *next_item;
